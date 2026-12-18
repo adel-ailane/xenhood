@@ -1,0 +1,65 @@
+# Builds xenhood from this checkout (used by install-arch.sh).
+#
+# For the AUR, replace the local-tree logic with a release tarball once a tag
+# exists, e.g.
+#   source=("$pkgbase-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+#   sha256sums=('...')            # updpkgsums
+# and use "$srcdir/$pkgbase-$pkgver" instead of "$srcdir/build".
+
+pkgbase=xenhood
+pkgname=('xenhood' 'xenhood-kio')
+pkgver=0.1.0
+pkgrel=4
+arch=('x86_64' 'aarch64')
+url="https://github.com/adel-ailane/xenhood"
+license=('MIT')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel'
+             'cmake' 'ninja' 'extra-cmake-modules' 'kio' 'ki18n' 'qt6-base')
+source=()
+sha256sums=()
+
+_src() { realpath "$startdir/../.."; }
+
+pkgver() {
+  sed -n "s/^__version__ = '\(.*\)'/\1/p" "$(_src)/xenhood.py"
+}
+
+build() {
+  rm -rf "$srcdir/build" "$srcdir/build-kio"
+  mkdir -p "$srcdir/build"
+  cp -a "$(_src)"/{xenhood.py,pyproject.toml,README.md,LICENSE,data,kio} "$srcdir/build/"
+  cd "$srcdir/build"
+  python -m build --wheel --no-isolation
+
+  cmake -S kio -B "$srcdir/build-kio" -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=OFF
+  cmake --build "$srcdir/build-kio"
+}
+
+package_xenhood() {
+  pkgdesc="Xbox 360 Neighbourhood for Linux: browse, transfer, launch and mount devkit/JTAG/RGH consoles over XBDM"
+  arch=('any')
+  depends=('python')
+  optdepends=('python-pyfuse3: mount a console as a filesystem'
+              'xenhood-kio: browse consoles natively in Dolphin and other KDE applications'
+              'xdg-user-dirs: save screenshots to the Pictures folder'
+              'xdg-utils: open the console in the file manager'
+              'libnotify: desktop notifications for menu actions')
+
+  cd "$srcdir/build"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 data/optional/xenhood-console-servicemenu.desktop -t "$pkgdir/usr/share/doc/$pkgname/"
+}
+
+package_xenhood-kio() {
+  pkgdesc="KIO worker for Xbox 360 consoles (xbdm://): browse devkits in Dolphin's Network view"
+  depends=('kio' 'ki18n' 'qt6-base' 'gcc-libs' 'glibc')
+  optdepends=('xenhood: screenshot, reboot and launch actions in the context menu')
+
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build-kio"
+  install -Dm644 "$srcdir/build/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

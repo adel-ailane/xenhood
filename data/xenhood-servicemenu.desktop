@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/x-xbox360-executable;
+Actions=xenhoodLaunch;
+X-KDE-Protocols=file,xbdm
+
+[Desktop Action xenhoodLaunch]
+Name=Launch on Xbox 360
+Icon=input-gaming
+Exec=xenhood --notify launch %u

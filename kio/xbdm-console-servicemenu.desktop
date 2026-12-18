@@ -1,0 +1,31 @@
+[Desktop Entry]
+Type=Service
+MimeType=inode/directory;
+Actions=xbdmAdd;xbdmDefault;xbdmScreenshot;xbdmSoftReboot;xbdmColdReboot;
+X-KDE-Protocols=xbdm
+X-KDE-Submenu=Xbox 360
+
+[Desktop Action xbdmAdd]
+Name=Add Console by Address…
+Icon=list-add
+Exec=xenhood --notify add --ask
+
+[Desktop Action xbdmDefault]
+Name=Set as Default Console
+Icon=emblem-favorite
+Exec=xenhood --notify default %u
+
+[Desktop Action xbdmScreenshot]
+Name=Take Screenshot
+Icon=camera-photo
+Exec=xenhood --notify --at %u screenshot
+
+[Desktop Action xbdmSoftReboot]
+Name=Soft Reboot
+Icon=system-reboot
+Exec=xenhood --notify --at %u reboot --warm
+
+[Desktop Action xbdmColdReboot]
+Name=Cold Reboot
+Icon=system-reboot
+Exec=xenhood --notify --at %u reboot

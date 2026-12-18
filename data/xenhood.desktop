@@ -1,0 +1,31 @@
+[Desktop Entry]
+Type=Application
+Name=Xbox 360 Neighbourhood
+GenericName=Xbox 360 Console Browser
+Comment=Browse an Xbox 360 devkit or JTAG/RGH console in the file manager
+Exec=xenhood --notify open
+Icon=input-gaming
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=xbox;360;xbdm;devkit;xenon;
+Actions=AddConsole;Screenshot;SoftReboot;ColdReboot;Unmount;
+
+[Desktop Action AddConsole]
+Name=Add Console by Address…
+Exec=xenhood --notify add --ask
+
+[Desktop Action Screenshot]
+Name=Take Screenshot
+Exec=xenhood --notify screenshot
+
+[Desktop Action SoftReboot]
+Name=Soft Reboot
+Exec=xenhood --notify reboot --warm
+
+[Desktop Action ColdReboot]
+Name=Cold Reboot
+Exec=xenhood --notify reboot
+
+[Desktop Action Unmount]
+Name=Unmount
+Exec=xenhood --notify umount

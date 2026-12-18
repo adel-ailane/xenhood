@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Service
+MimeType=inode/directory;
+Actions=xenhoodScreenshot;xenhoodSoftReboot;xenhoodColdReboot;xenhoodUnmount;
+X-KDE-Protocols=file
+X-KDE-Submenu=Xbox 360
+
+[Desktop Action xenhoodScreenshot]
+Name=Take Screenshot
+Icon=camera-photo
+Exec=xenhood --notify --at %f screenshot
+
+[Desktop Action xenhoodSoftReboot]
+Name=Soft Reboot
+Icon=system-reboot
+Exec=xenhood --notify --at %f reboot --warm
+
+[Desktop Action xenhoodColdReboot]
+Name=Cold Reboot
+Icon=system-reboot
+Exec=xenhood --notify --at %f reboot
+
+[Desktop Action xenhoodUnmount]
+Name=Unmount
+Icon=media-eject
+Exec=xenhood --notify umount

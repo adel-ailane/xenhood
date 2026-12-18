@@ -1,0 +1,28 @@
+{
+    "KDE-KIO-Protocols": {
+        "xbdm": {
+            "Class": ":internet",
+            "Icon": "input-gaming",
+            "copyFromFile": true,
+            "copyToFile": true,
+            "deleting": true,
+            "exec": "kf6/kio/xbdm",
+            "input": "none",
+            "listing": [
+                "Name",
+                "Type",
+                "Size",
+                "Date",
+                "Access"
+            ],
+            "makedir": true,
+            "maxInstances": 4,
+            "maxInstancesPerHost": 2,
+            "moving": true,
+            "output": "filesystem",
+            "protocol": "xbdm",
+            "reading": true,
+            "writing": true
+        }
+    }
+}
