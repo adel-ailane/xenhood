@@ -92,6 +92,9 @@ class H(socketserver.StreamRequestHandler):
             self.say('.')
         elif cmd == 'DIRLIST':
             p = local(a['NAME'])
+            if not os.path.isdir(p):
+                self.say('414- access denied')      # what a real console says for a missing directory
+                return
             names = os.listdir(p)
             self.say('202- multiline response follows')
             for n in names:
@@ -104,9 +107,7 @@ class H(socketserver.StreamRequestHandler):
             self.say('.')
         elif cmd == 'GETFILE':
             p = local(a['NAME'])
-            if os.path.isdir(p):
-                raise FileNotFoundError
-            data = open(p, 'rb').read()
+            data = b'' if os.path.isdir(p) else open(p, 'rb').read()    # a directory reads as empty
             self.say('203- binary response follows')
             self.wfile.write(struct.pack('<I', len(data)) + data)
         elif cmd == 'SENDFILE':
@@ -118,6 +119,10 @@ class H(socketserver.StreamRequestHandler):
             data = self.rfile.read(n)
             with open(p, 'wb') as f:
                 f.write(data)
+            if n == 0:
+                # A real console creates the file and then never answers.
+                self.rfile.read()
+                return 'bye'
             self.say('200- OK')
         elif cmd == 'MKDIR':
             os.mkdir(local(a['NAME']))
@@ -125,6 +130,9 @@ class H(socketserver.StreamRequestHandler):
         elif cmd == 'DELETE':
             p = local(a['NAME'])
             if line.rstrip().upper().endswith(' DIR'):
+                if os.listdir(p):
+                    self.say('414- access denied')  # a real console's answer for a non-empty directory
+                    return
                 os.rmdir(p)
             else:
                 os.remove(p)
@@ -165,7 +173,11 @@ def udp(port):
     s.bind(('0.0.0.0', port))
     while True:
         data, src = s.recvfrom(512)
-        if data and data[0] in (1, 3):
+        # Like a real console: the wildcard reply carries no name, a lookup by
+        # name is answered only by the console of that name.
+        if data[:1] == b'\x03':
+            s.sendto(b'\x02\x00', src)
+        elif data[:1] == b'\x01' and data[2:2 + data[1]].lower() == b'mockbox':
             s.sendto(b'\x02\x07MockBox', src)
 
 

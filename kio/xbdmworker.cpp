@@ -355,6 +355,31 @@ QString defaultConsoleHost()
     return QString::fromUtf8(file.readAll()).trimmed().section(QLatin1Char(':'), 0, 0);
 }
 
+// A console's debug name, asked over a short-lived connection; empty if it does not answer.
+QString consoleName(const QHostAddress &address)
+{
+    QTcpSocket socket;
+    socket.connectToHost(address, discoveryPort());
+    if (!socket.waitForConnected(2000)) {
+        return QString();
+    }
+    QString name;
+    for (int line = 0; line < 2; ++line) { // greeting, then the answer
+        while (!socket.canReadLine()) {
+            if (!socket.waitForReadyRead(2000)) {
+                return QString();
+            }
+        }
+        const QByteArray reply = socket.readLine().trimmed();
+        if (line == 0) {
+            socket.write("DBGNAME\r\n");
+        } else if (reply.startsWith("200- ")) {
+            name = decode(reply.mid(5)).trimmed();
+        }
+    }
+    return name;
+}
+
 QString quoted(const QString &xpath)
 {
     return QLatin1Char('"') + xpath + QLatin1Char('"');
@@ -846,7 +871,9 @@ WorkerResult XbdmWorker::listDir(const QUrl &url)
         for (const Console &console : consoles) {
             const QString address = console.address.toString();
             if (!listed.contains(address)) {
-                add(console.name.isEmpty() ? address : console.name, address);
+                // Consoles answer the wildcard without their name: ask for it.
+                const QString name = console.name.isEmpty() ? consoleName(console.address) : console.name;
+                add(name.isEmpty() ? address : name, address);
             }
         }
         listEntry(directoryEntry(QStringLiteral("."), QString(), Access::ReadOnly));
@@ -874,6 +901,13 @@ WorkerResult XbdmWorker::listDir(const QUrl &url)
 
     if (const WorkerResult r = multiline(QStringLiteral("DIRLIST NAME=") + quoted(target.xpath), lines, code); !r.success()) {
         return r;
+    }
+    if (code == Reply::AccessDenied && !target.isDrive()) { // the console's answer for a missing directory too
+        Attributes attr;
+        bool exists = false;
+        if (attributes(target, attr, exists).success() && !exists) {
+            return WorkerResult::fail(ERR_DOES_NOT_EXIST, url.toDisplayString());
+        }
     }
     if (code != Reply::Multiline) {
         return mapError(code, QString(), ERR_CANNOT_ENTER_DIRECTORY, url.toDisplayString());
@@ -941,6 +975,13 @@ WorkerResult XbdmWorker::beginGet(const Target &target, const QUrl &url, quint32
         return broken();
     }
     size = qFromLittleEndian<quint32>(raw);
+    if (size == 0) { // a directory reads as an empty file: tell the two apart
+        Attributes attr;
+        bool exists = false;
+        if (attributes(target, attr, exists).success() && exists && attr.isDir) {
+            return WorkerResult::fail(ERR_IS_DIRECTORY, url.toDisplayString());
+        }
+    }
     return WorkerResult::pass();
 }
 
@@ -1012,6 +1053,12 @@ WorkerResult XbdmWorker::sendDevice(QIODevice &source, quint64 size, const Targe
             return WorkerResult::fail(ERR_INTERNAL_SERVER, url.toDisplayString());
         }
         return mapError(code, text, ERR_CANNOT_OPEN_FOR_WRITING, url.toDisplayString());
+    }
+    if (size == 0) {
+        // The console has created the file and will not answer again on this
+        // connection, so drop it; the next command reconnects.
+        disconnectNow();
+        return WorkerResult::pass();
     }
 
     QByteArray chunk;
@@ -1291,7 +1338,11 @@ WorkerResult XbdmWorker::del(const QUrl &url, bool isFile)
         return WorkerResult::fail(ERR_ACCESS_DENIED, url.toDisplayString());
     }
     const QString cmd = QStringLiteral("DELETE NAME=") + quoted(target.xpath) + (isFile ? QString() : QStringLiteral(" DIR"));
-    return simple(cmd, isFile ? ERR_CANNOT_DELETE : ERR_CANNOT_RMDIR, url.toDisplayString());
+    const WorkerResult result = simple(cmd, isFile ? ERR_CANNOT_DELETE : ERR_CANNOT_RMDIR, url.toDisplayString());
+    if (!isFile && result.error() == ERR_ACCESS_DENIED) { // the console's answer for a non-empty directory
+        return WorkerResult::fail(ERR_CANNOT_RMDIR, url.toDisplayString());
+    }
+    return result;
 }
 
 WorkerResult XbdmWorker::mkdir(const QUrl &url, int permissions)

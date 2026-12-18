@@ -151,7 +151,22 @@ def discover(name=None, timeout=1.5, addr='255.255.255.255'):
                     break
     finally:
         s.close()
+    if not name:
+        for ip, n in found.items():
+            if not n:                   # consoles answer the wildcard without their name
+                found[ip] = console_name(ip)
     return [(n, ip) for ip, n in found.items()]
+
+
+def console_name(host, port=PORT, timeout=3.0):
+    """Ask a console for its debug name; '' if it does not answer."""
+    xb = Xbdm(host, port, timeout)
+    try:
+        return xb.dbgname()
+    except OSError:
+        return ''
+    finally:
+        xb.close()
 
 
 # ---------------------------------------------------------------- client
@@ -317,6 +332,13 @@ class Xbdm:
         e['name'] = path.rstrip('\\').rsplit('\\', 1)[-1]
         return e
 
+    def exists(self, path):
+        try:
+            self.stat(path)
+            return True
+        except XbdmError:
+            return False
+
     def mkdir(self, path):
         self.simple('MKDIR NAME="%s"' % path)
 
@@ -363,6 +385,11 @@ class Xbdm:
             if code != 204:
                 self._abort()
                 raise XbdmError(code, 'unexpected response to SENDFILE: %d- %s' % (code, text))
+            if size == 0:
+                # The console has created the file and will not answer again on
+                # this connection, so drop it; the next command reconnects.
+                self._abort()
+                return
             try:
                 left = size
                 while left:
@@ -725,7 +752,15 @@ def mount(xb, mountpoint, foreground=True, allow_other=False, cache_ttl=3.0, rem
 
         async def rmdir(self, parent_inode, name, ctx):
             xp = self._child(parent_inode, name)
-            self._wrap(xb.delete, xp, True)
+            try:
+                xb.delete(xp, True)
+            except XbdmError as e:
+                self.dirs.pop(xp.lower(), None)
+                if e.code == 414 and self._list(xp):     # the console's answer for a non-empty directory
+                    raise fail(errno.ENOTEMPTY)
+                raise fail(e.errno or errno.EIO)
+            except OSError:
+                raise fail(errno.EIO)
             self._invalidate(xp)
 
         async def unlink(self, parent_inode, name, ctx):
@@ -1335,7 +1370,13 @@ def run(a):
                 except XbdmError:
                     print('%-12s' % (d + ':'))
         elif a.cmd == 'ls':
-            for e in sorted(xb.listdir(xpath(a.path)), key=lambda e: (not e['dir'], e['name'].lower())):
+            try:
+                entries = xb.listdir(xpath(a.path))
+            except XbdmError as e:
+                if e.code == 414 and not xpath(a.path).endswith(':\\') and not xb.exists(xpath(a.path)):
+                    raise Fail('%s does not exist' % a.path)     # consoles report a missing directory as 414
+                raise
+            for e in sorted(entries, key=lambda e: (not e['dir'], e['name'].lower())):
                 when = time.strftime('%Y-%m-%d %H:%M', time.localtime(e['mtime'])) if e['mtime'] else ' ' * 16
                 print('%s %12s  %s  %s%s' % ('d' if e['dir'] else '-', '' if e['dir'] else e['size'],
                                              when, e['name'], '/' if e['dir'] else ''))

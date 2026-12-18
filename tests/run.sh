@@ -41,6 +41,10 @@ check default-gone test ! -e "$XDG_CONFIG_HOME/xenhood/default"
 X get HDD:/Games/big.bin dl.bin;      check get         cmp dl.bin root/HDD/Games/big.bin
 X put dl.bin HDD:/Games/up.bin;       check put         cmp dl.bin root/HDD/Games/up.bin
 X mkdir HDD:/New;                     check mkdir       test -d root/HDD/New
+: > empty.txt; timeout 10 "$PY" "$HERE/../xenhood.py" -H 127.0.0.1 -p $PORT put empty.txt HDD:/New/empty.txt
+check put-empty   test -f root/HDD/New/empty.txt -a ! -s root/HDD/New/empty.txt
+check ls-missing  bash -c "'$PY' '$HERE/../xenhood.py' -H 127.0.0.1 -p $PORT ls HDD:/nope 2>&1 | grep -q 'does not exist'"
+rm -f root/HDD/New/empty.txt
 X mv HDD:/hello.txt HDD:/New/hi.txt;  check mv          test -f root/HDD/New/hi.txt
 X get HDD:/ dl;                       check get-tree    cmp dl/Games/big.bin root/HDD/Games/big.bin
 X put dl DEVKIT:/copy;                check put-tree    diff -r dl root/DEVKIT/copy
@@ -67,6 +71,9 @@ if "$PY" -c 'import pyfuse3' 2>/dev/null; then
   echo new > mnt/HDD/New/c.txt; mv mnt/HDD/New/c.txt mnt/HDD/New/b.txt
   check fuse-replace  bash -c '[ "$(cat root/HDD/New/b.txt)" = new ]'
   mkdir mnt/HDD/d1 && rmdir mnt/HDD/d1; check fuse-mkdir-rmdir test ! -e root/HDD/d1
+  check fuse-touch    timeout 10 touch mnt/HDD/New/touched.txt
+  check fuse-notempty bash -c 'rmdir mnt/HDD/New 2>&1 | grep -qi "not empty"'
+  rm -f mnt/HDD/New/touched.txt
   rm mnt/HDD/New/copied.bin;         check fuse-unlink   test ! -e root/HDD/New/copied.bin
   truncate -s 5 mnt/HDD/Games/up.bin; check fuse-truncate bash -c '[ $(stat -c %s root/HDD/Games/up.bin) = 5 ]'
   if cat mnt/HDD/missing 2>/dev/null; then bad fuse-enoent; else ok fuse-enoent; fi

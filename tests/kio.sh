@@ -47,6 +47,10 @@ K copy "file://$W/tree" $U/DEVKIT/tree;                 check copy-tree     diff
 K copy $U/DEVKIT/tree "file://$W/back";                 check fetch-tree    diff -r tree back
 K remove $U/DEVKIT/tree;                                check remove-tree   test ! -e root/DEVKIT/tree
 K remove $U/HDD/Games/up.bin;                           check remove        test ! -e root/HDD/Games/up.bin
+: > empty.txt; timeout 20 kioclient --noninteractive copy "file://$W/empty.txt" $U/HDD/New/empty.txt
+check put-empty     test -f root/HDD/New/empty.txt -a ! -s root/HDD/New/empty.txt
+refuse ls-missing   K ls $U/HDD/nope
+refuse cat-dir      K cat $U/HDD/New
 refuse get-missing  K cat $U/HDD/nope
 refuse bad-host     K ls xbdm://127.0.0.1:1/
 # consoles added by hand
