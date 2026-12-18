@@ -27,8 +27,3 @@ py-modules = ["xenhood"]
 
 [tool.setuptools.dynamic]
 version = { attr = "xenhood.__version__" }
-
-[tool.setuptools.data-files]
-"share/applications" = ["data/xenhood.desktop"]
-"share/mime/packages" = ["data/xenhood-mime.xml"]
-"share/kio/servicemenus" = ["data/xenhood-servicemenu.desktop"]

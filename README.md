@@ -18,19 +18,50 @@ PC.
 * JTAG/RGH: copy an `xbdm.xex` plugin to the console and load it as a
   DashLaunch plugin, then reboot.
 
-## Install
+## Building and installing
 
-Arch Linux:
+xenhood is not tied to any distribution. The build is plain CMake:
 
-    ./install-arch.sh
-    sudo pacman -S --asdeps python-pyfuse3   # optional, for `xenhood mount`
+    cmake -B build -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build build
+    sudo cmake --install build
 
-Anywhere else:
+That installs the `xenhood` command, its desktop files and, when KDE
+Frameworks 6 is present, the KIO worker for `xbdm://`.
 
-    pip install .            # CLI only
-    pip install '.[mount]'   # plus the FUSE mount (pyfuse3, needs libfuse3)
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `-DBUILD_CLI=ON/OFF` | `ON` | the `xenhood` command, launcher, MIME type and context-menu file |
+| `-DBUILD_KIO=AUTO/ON/OFF` | `AUTO` | the KDE KIO worker; `AUTO` builds it if KF6 is found, `ON` requires it |
 
-Or just run `./xenhood.py`; the CLI has no dependencies beyond Python 3.8+.
+`DESTDIR` and the usual `CMAKE_INSTALL_*DIR` variables are honoured.
+`ctest --test-dir build` runs the end-to-end tests.
+
+The command is a single Python file, so it also runs straight from a checkout
+(`./xenhood.py`), and `pip install .` installs just the command.
+
+### Dependencies
+
+| Part | Needs |
+|------|-------|
+| `xenhood` command | Python 3.8+ (standard library only) |
+| `xenhood mount` | pyfuse3 (and so libfuse 3) |
+| menu actions, `open`, default screenshot folder | optional: `notify-send` (libnotify), `kdialog` or `zenity`, `xdg-open` (xdg-utils), `xdg-user-dir` (xdg-user-dirs) |
+| KIO worker (build) | a C++17 compiler, CMake, extra-cmake-modules, Qt 6 (Core, Network), KF6 KIO and KI18n |
+| tests | bash, `kioclient` for the KIO test |
+
+### Notes for packagers
+
+* The command and the KIO worker are independent and are meant to be two
+  packages: build once with `-DBUILD_KIO=OFF` (architecture-independent) and
+  once with `-DBUILD_CLI=OFF -DBUILD_KIO=ON`. The worker's menu actions call
+  `xenhood`, so it should recommend, not require, the command package.
+* The command package installs a shared-mime-info file and a desktop entry;
+  run your distribution's `update-mime-database` and
+  `update-desktop-database` triggers.
+* Nothing is downloaded at build time and no Microsoft files are shipped.
+* `packaging/` holds example packaging (currently Arch Linux). It is not used
+  by the build; packaging for other distributions is welcome there.
 
 ## Use
 
@@ -139,13 +170,8 @@ How it behaves:
   per drive.
 * The file type is taken from the name, never by downloading the file.
 
-Build it on its own with:
-
-    cmake -S kio -B build-kio -DCMAKE_INSTALL_PREFIX=/usr
-    cmake --build build-kio && sudo cmake --install build-kio
-
-It needs Qt 6, KIO and KI18n (KDE Frameworks 6) and extra-cmake-modules.
-`install-arch.sh` builds and installs it as the separate `xenhood-kio` package.
+It is built by the top-level CMake project (see Building and installing), or
+on its own from the `kio/` directory.
 
 ## Limits
 
@@ -161,14 +187,12 @@ It needs Qt 6, KIO and KI18n (KDE Frameworks 6) and extra-cmake-modules.
 
 ## Tests
 
-    tests/run.sh [python-with-pyfuse3]
+    ctest --test-dir build
 
-runs the CLI and the mount against `tests/mock_xbdm.py`, a small fake console
-backed by a temporary directory.
-
-    tests/kio.sh build-kio
-
-runs the KIO worker through `kioclient` against the same fake console.
+runs the command, the mount and the KIO worker end to end against
+`tests/mock_xbdm.py`, a small fake console backed by a temporary directory.
+The scripts can also be run directly: `tests/run.sh [python]` and
+`tests/kio.sh <build-dir>`. The mount part is skipped when pyfuse3 is missing.
 
 ## Protocol notes
 

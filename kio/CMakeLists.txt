@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
-project(kio-xbdm VERSION 0.1.0 LANGUAGES CXX)
+# Builds on its own or as part of the top-level project.
+project(kio-xbdm LANGUAGES CXX)
 
 set(QT_MIN_VERSION "6.5.0")
 set(KF_MIN_VERSION "6.0.0")
@@ -30,4 +31,6 @@ install(FILES xbdm-network.desktop DESTINATION ${KDE_INSTALL_DATADIR}/remoteview
 # Context-menu actions for xbdm:// folders
 install(FILES xbdm-console-servicemenu.desktop DESTINATION ${KDE_INSTALL_DATADIR}/kio/servicemenus)
 
-feature_summary(WHAT ALL INCLUDE_QUIET_PACKAGES FATAL_ON_MISSING_REQUIRED_PACKAGES)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    feature_summary(WHAT ALL INCLUDE_QUIET_PACKAGES FATAL_ON_MISSING_REQUIRED_PACKAGES)
+endif()
