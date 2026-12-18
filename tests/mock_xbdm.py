@@ -37,7 +37,13 @@ def attrs(p):
     size = 0 if os.path.isdir(p) else st.st_size
     s = 'sizehi=0x%x sizelo=0x%x createhi=0x%08x createlo=0x%08x changehi=0x%08x changelo=0x%08x' % (
         size >> 32, size & 0xFFFFFFFF, ch, cl, mh, ml)
-    return s + (' directory' if os.path.isdir(p) else '')
+    s += ' directory' if os.path.isdir(p) else ''
+    flags = FLAGS.get(os.path.realpath(p), (0, 0))
+    return s + (' readonly' if flags[0] else '') + (' hidden' if flags[1] else '')
+
+
+FLAGS = {}      # real path -> (readonly, hidden)
+STATE = {'ram': 'disabled'}
 
 
 class H(socketserver.StreamRequestHandler):
@@ -147,7 +153,31 @@ class H(socketserver.StreamRequestHandler):
             p = local(a['NAME'])
             t = ((int(a['CHANGEHI'], 0) << 32) | int(a['CHANGELO'], 0)) / 1e7 - EPOCH
             os.utime(p, (t, t))
+            if 'READONLY' in a or 'HIDDEN' in a:
+                FLAGS[os.path.realpath(p)] = (int(a.get('READONLY', 0)), int(a.get('HIDDEN', 0)))
             self.say('200- OK')
+        elif cmd == 'XBEINFO':
+            self.say('202- multiline response follows')
+            self.say('timestamp=0x00000000 checksum=0x00000000')
+            self.say('name="\\Device\\Harddisk0\\Partition1\\Apps\\Dash\\dash.xex"')
+            self.say('.')
+        elif cmd == 'ALTADDR':
+            self.say('200- addr=0x7f000002')
+        elif cmd == 'CONSOLETYPE':
+            self.say('200- devkit')
+        elif cmd == 'CONSOLEFEATURES':
+            self.say('200- DEBUGGING 1GB_RAM')
+        elif cmd == 'SETSYSTIME':
+            with open(os.path.join(ROOT, '..', 'systime.log'), 'a') as f:
+                f.write(line + '\n')
+            self.say('200- OK')
+        elif cmd == 'ADVMEM':
+            what = line.split()[-1].lower()
+            if what == 'status':
+                self.say('200- ' + STATE['ram'])
+            else:
+                STATE['ram'] = 'enabled' if what == 'on' else 'disabled'
+                self.say('200- OK')
         elif cmd == 'MAGICBOOT':
             with open(os.path.join(ROOT, '..', 'magicboot.log'), 'a') as f:
                 f.write(line + '\n')

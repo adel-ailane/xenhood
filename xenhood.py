@@ -417,6 +417,55 @@ class Xbdm:
     def reboot(self, cold=True):
         self.simple('magicboot' + (' COLD' if cold else ''))
 
+    def running_title(self):
+        """Path of the title that is running, as the console names it, or ''."""
+        info = {}
+        for line in self.multiline('XBEINFO RUNNING'):
+            info.update(parse_line(line))
+        return str(info.get('name', ''))
+
+    def restart_title(self):
+        """Reboot into the title that is running now."""
+        title = self.running_title()
+        if not title:
+            raise XbdmError(0, 'no title is running')
+        directory = title.rsplit('\\', 1)[0]
+        self.simple('magicboot title="%s" directory="%s"' % (title, directory))
+        return title
+
+    def title_address(self):
+        """IP address used by the running title (the console has two), or ''."""
+        addr = parse_line(self.simple('ALTADDR')).get('addr')
+        return socket.inet_ntoa(struct.pack('>I', addr)) if isinstance(addr, int) and addr else ''
+
+    def console_type(self):
+        return self.simple('consoletype')
+
+    def features(self):
+        return self.simple('consolefeatures').split()
+
+    def sync_time(self, when=None):
+        """Set the console clock (UTC) to the given Unix time, default now."""
+        hi, lo = unix_to_ft(time.time() if when is None else when)
+        self.simple('setsystime clockhi=0x%08x clocklo=0x%08x tz=1' % (hi, lo))
+
+    def ram_1gb(self):
+        """True/False for consoles whose memory can be switched between 512 MB and 1 GB."""
+        return 'enabled' in self.simple('advmem status').lower()
+
+    def set_ram_1gb(self, enabled):
+        self.simple('advmem on' if enabled else 'advmem off')
+
+    def set_flags(self, path, readonly=None, hidden=None):
+        """Change the read-only and hidden attributes; None leaves one as it is."""
+        e = self.stat(path)
+        ro = e['readonly'] if readonly is None else readonly
+        hid = e['hidden'] if hidden is None else hidden
+        ch, cl = unix_to_ft(e['ctime'] or e['mtime'] or time.time())
+        mh, ml = unix_to_ft(e['mtime'] or time.time())
+        self.simple('SETFILEATTRIBUTES NAME="%s" CREATEHI=0x%08x CREATELO=0x%08x CHANGEHI=0x%08x '
+                    'CHANGELO=0x%08x READONLY=%d HIDDEN=%d' % (path, ch, cl, mh, ml, ro, hid))
+
     def screenshot(self):
         """Returns (width, height, rgb_bytes)."""
         with self.lock:
@@ -483,6 +532,24 @@ def decode_screenshot(hdr, data):
             out[o + 2] = b
             o += 3
     return w, h, bytes(out)
+
+
+def draw_safe_area(w, h, rgb, fraction=0.9):
+    """Outline the title-safe area (the centre 90% of the picture) in red."""
+    out = bytearray(rgb)
+    x0, y0 = int(w * (1 - fraction) / 2), int(h * (1 - fraction) / 2)
+    x1, y1 = w - 1 - x0, h - 1 - y0
+
+    def dot(x, y):
+        out[(y * w + x) * 3:(y * w + x) * 3 + 3] = b'\xff\x00\x00'
+    for t in range(2):
+        for x in range(x0, x1 + 1):
+            dot(x, y0 + t)
+            dot(x, y1 - t)
+        for y in range(y0, y1 + 1):
+            dot(x0 + t, y)
+            dot(x1 - t, y)
+    return bytes(out)
 
 
 def write_png(path, w, h, rgb):
@@ -1166,9 +1233,20 @@ def build_parser():
     p = sub.add_parser('mv', help='rename'); p.add_argument('old'); p.add_argument('new')
     p = sub.add_parser('launch', help='run an .xex (console path, file inside a mount, or xbdm:// URL)'); p.add_argument('xex')
     p = sub.add_parser('reboot', help='reboot the console (cold by default)')
-    p.add_argument('--warm', action='store_true', help='soft reboot')
+    g = p.add_mutually_exclusive_group()
+    g.add_argument('--warm', action='store_true', help='soft reboot')
+    g.add_argument('--title', action='store_true', help='restart the title that is running')
     p = sub.add_parser('screenshot', help='save a screenshot as PNG (default: <Pictures>/Screenshots)')
     p.add_argument('file', nargs='?')
+    p.add_argument('--safe-area', action='store_true', help='outline the title-safe area on the picture')
+    sub.add_parser('synctime', help='set the console clock to this computer\'s time')
+    # No option prefix here, so that -r and -h are attribute changes, not flags.
+    p = sub.add_parser('attrib', prefix_chars='@', add_help=False,
+                       help='show or change the read-only and hidden attributes of a file or folder')
+    p.add_argument('path')
+    p.add_argument('changes', nargs='*', metavar='+r|-r|+h|-h', help='attributes to set or clear')
+    p = sub.add_parser('ram', help='show or set the memory size of a 1 GB development kit (takes effect after a cold reboot)')
+    p.add_argument('size', nargs='?', choices=['512', '1024'])
     p = sub.add_parser('mount', help='mount the console as a filesystem (needs pyfuse3)')
     p.add_argument('mountpoint', nargs='?', help='default: $XDG_RUNTIME_DIR/xenhood/<console name>')
     p.add_argument('-b', '--background', action='store_true')
@@ -1359,9 +1437,20 @@ def run(a):
                 raise Fail('mounted at %s (xdg-open not found)' % mp)
             subprocess.Popen([opener, mp], start_new_session=True)
         elif a.cmd == 'info':
-            print('name: %s' % xb.dbgname())
+            print('Name:          %s' % xb.dbgname())
+            print('Address:       %s' % xb.host)
+            for label, query in (('Title address', xb.title_address), ('Console type', xb.console_type),
+                                 ('Features', lambda: ' '.join(xb.features())),
+                                 ('Running title', xb.running_title)):
+                try:
+                    value = query()
+                except OSError:
+                    continue                    # not every console supports every query
+                if value:
+                    print('%-14s %s' % (label + ':', value))
             for line in xb.systeminfo_raw():
-                print(line)
+                for key, value in re.findall(r'(\w+)=(\S+)', line):
+                    print('%-14s %s' % (key + ':', value))
         elif a.cmd == 'drives':
             for d in xb.drives():
                 try:
@@ -1378,7 +1467,8 @@ def run(a):
                 raise
             for e in sorted(entries, key=lambda e: (not e['dir'], e['name'].lower())):
                 when = time.strftime('%Y-%m-%d %H:%M', time.localtime(e['mtime'])) if e['mtime'] else ' ' * 16
-                print('%s %12s  %s  %s%s' % ('d' if e['dir'] else '-', '' if e['dir'] else e['size'],
+                flags = ('d' if e['dir'] else '-') + ('r' if e['readonly'] else '-') + ('h' if e['hidden'] else '-')
+                print('%s %12s  %s  %s%s' % (flags, '' if e['dir'] else e['size'],
                                              when, e['name'], '/' if e['dir'] else ''))
         elif a.cmd == 'get':
             src = xpath(a.remote)
@@ -1405,8 +1495,31 @@ def run(a):
             xb.launch(target)
             return 'Launched %s' % target
         elif a.cmd == 'reboot':
+            if a.title:
+                return 'Restarting %s' % xb.restart_title()
             xb.reboot(cold=not a.warm)
             return 'Soft reboot sent' if a.warm else 'Cold reboot sent'
+        elif a.cmd == 'synctime':
+            xb.sync_time()
+            return 'Console clock set to %s' % time.strftime('%Y-%m-%d %H:%M:%S')
+        elif a.cmd == 'attrib':
+            path = xpath(a.path)
+            want = {'r': None, 'h': None}
+            for change in a.changes:
+                if len(change) != 2 or change[0] not in '+-' or change[1] not in 'rh':
+                    raise Fail('unknown attribute change %r (use +r, -r, +h or -h)' % change)
+                want[change[1]] = change[0] == '+'
+            if a.changes:
+                xb.set_flags(path, readonly=want['r'], hidden=want['h'])
+            e = xb.stat(path)
+            print('%s%s  %s' % ('r' if e['readonly'] else '-', 'h' if e['hidden'] else '-', a.path))
+        elif a.cmd == 'ram':
+            if '1GB_RAM' not in xb.features():
+                raise Fail('this console does not have switchable memory')
+            if a.size:
+                xb.set_ram_1gb(a.size == '1024')
+                return 'Memory set to %s MB; cold reboot the console to apply' % a.size
+            print('%d MB' % (1024 if xb.ram_1gb() else 512))
         elif a.cmd == 'screenshot':
             path = a.file
             if not path:
@@ -1416,6 +1529,8 @@ def run(a):
                     name = ''
                 path = default_screenshot_path(name)
             w, h, rgb = xb.screenshot()
+            if a.safe_area:
+                rgb = draw_safe_area(w, h, rgb)
             write_png(path, w, h, rgb)
             print('%s (%dx%d)' % (path, w, h))
             return 'Screenshot saved to %s' % path
@@ -1432,7 +1547,7 @@ def main(argv=None):
         if a.notify:
             notify('Xbox 360: %s failed' % a.cmd, str(e))
         sys.exit('error: %s' % e)
-    if msg and a.cmd in ('default', 'remove', 'umount'):
+    if msg and a.cmd in ('default', 'remove', 'umount', 'reboot', 'synctime', 'ram', 'launch'):
         print(msg)
     if a.notify and msg:
         notify('Xbox 360', msg)

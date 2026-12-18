@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Service
 MimeType=inode/directory;
-Actions=xenhoodScreenshot;xenhoodSoftReboot;xenhoodColdReboot;xenhoodUnmount;
+Actions=xenhoodScreenshot;xenhoodRestartTitle;xenhoodSyncTime;xenhoodSoftReboot;xenhoodColdReboot;xenhoodUnmount;
 X-KDE-Protocols=file
 X-KDE-Submenu=Xbox 360
 
@@ -9,6 +9,16 @@ X-KDE-Submenu=Xbox 360
 Name=Take Screenshot
 Icon=camera-photo
 Exec=xenhood --notify --at %f screenshot
+
+[Desktop Action xenhoodRestartTitle]
+Name=Restart Running Title
+Icon=view-refresh
+Exec=xenhood --notify --at %f reboot --title
+
+[Desktop Action xenhoodSyncTime]
+Name=Synchronize Time
+Icon=clock
+Exec=xenhood --notify --at %f synctime
 
 [Desktop Action xenhoodSoftReboot]
 Name=Soft Reboot

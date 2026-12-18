@@ -8,7 +8,7 @@ Icon=input-gaming
 Terminal=false
 Categories=Network;FileTransfer;
 Keywords=xbox;360;xbdm;devkit;xenon;
-Actions=AddConsole;Screenshot;SoftReboot;ColdReboot;Unmount;
+Actions=AddConsole;Screenshot;RestartTitle;SyncTime;SoftReboot;ColdReboot;Unmount;
 
 [Desktop Action AddConsole]
 Name=Add Console by Address…
@@ -17,6 +17,14 @@ Exec=xenhood --notify add --ask
 [Desktop Action Screenshot]
 Name=Take Screenshot
 Exec=xenhood --notify screenshot
+
+[Desktop Action RestartTitle]
+Name=Restart Running Title
+Exec=xenhood --notify reboot --title
+
+[Desktop Action SyncTime]
+Name=Synchronize Time
+Exec=xenhood --notify synctime
 
 [Desktop Action SoftReboot]
 Name=Soft Reboot

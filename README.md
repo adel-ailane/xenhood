@@ -80,8 +80,11 @@ The command is a single Python file, so it also runs straight from a checkout
     xenhood mv HDD:/a.txt HDD:/b.txt
     xenhood rm -r HDD:/Games/Old
     xenhood launch HDD:/Games/MyGame/default.xex
-    xenhood reboot [--warm]
-    xenhood screenshot shot.png
+    xenhood reboot [--warm | --title]      # cold, soft, or restart the running title
+    xenhood screenshot [shot.png] [--safe-area]
+    xenhood synctime                       # set the console clock from this computer
+    xenhood attrib HDD:/file +h -r         # hidden / read-only attributes
+    xenhood ram [512|1024]                 # 1 GB development kits only
 
     xenhood open                           # mount and show in the file manager
     xenhood mount -b                       # mount at $XDG_RUNTIME_DIR/xenhood/<name>
@@ -172,6 +175,40 @@ How it behaves:
 
 It is built by the top-level CMake project (see Building and installing), or
 on its own from the `kio/` directory.
+
+## Compared with the Windows Xbox 360 Neighborhood
+
+| Original feature | Here |
+|------------------|------|
+| Browse, copy, move, rename, delete, new folder | `xbdm://` in KDE, the mount, and the command |
+| Add / remove a console, default console | `add`, `remove`, `default`, and the context menu |
+| Launch an `.xex` | `launch`, and "Launch on Xbox 360" in the context menu |
+| Reboot: cold, warm, restart title | `reboot`, `reboot --warm`, `reboot --title`, and the context menu |
+| Screen capture, with title-safe area | `screenshot [--safe-area]` |
+| Synchronize time | `synctime`, and the context menu |
+| Console properties (name, addresses, running title, type) | `info` |
+| Drive free space and capacity | `drives`, and the file manager's own display |
+| Read-only and hidden attributes | `attrib` |
+| Configure RAM (512 MB / 1 GB kits) | `ram` |
+| Security: lock, administrator password, per-machine permissions | not implemented |
+| Video and audio mode on the properties page | not implemented |
+| Descriptive drive names ("Game Development Volume", ...) | not implemented; drives show their letters |
+
+Screenshots are saved at the framebuffer's own size rather than scaled to the
+display resolution.
+
+## Tested on
+
+A Trinity console (kernel 2.0.17559.0) running an `xbdm.xex` plugin. On it:
+
+* everything in the table works except `ram` (the console has no switchable
+  memory) and the read-only attribute, which that plugin accepts but does not
+  store; hidden works;
+* uploads run at about 0.4 MB/s and downloads at about 2.8 MB/s, whatever the
+  client does;
+* the security commands are not supported by that plugin at all.
+
+Genuine development kits have not been tested.
 
 ## Limits
 

@@ -57,6 +57,16 @@ check launch-url  grep -q 'magicboot title="HDD:\\Games\\url test.xex" directory
 "$PY" "$HERE/../xenhood.py" --at "xbdm://127.0.0.1:$PORT/HDD" reboot --warm
 check reboot-url  grep -qx 'magicboot' magicboot.log
 check reboot      grep -qx 'magicboot COLD' magicboot.log
+X reboot --title >/dev/null
+check reboot-title grep -q 'magicboot title="\\Device\\Harddisk0\\Partition1\\Apps\\Dash\\dash.xex" directory="\\Device\\Harddisk0\\Partition1\\Apps\\Dash"' magicboot.log
+check info        bash -c "$(declare -f X); PY=$PY HERE=$HERE PORT=$PORT; X info | grep -q 'Title address: *127.0.0.2' && X info | grep -q 'Running title:.*dash.xex'"
+X synctime >/dev/null;                check synctime    grep -q 'setsystime clockhi=0x01d.* clocklo=0x.* tz=1' systime.log
+X attrib HDD:/Games/big.bin +r +h >/dev/null
+check attrib-set  bash -c "$(declare -f X); PY=$PY HERE=$HERE PORT=$PORT; X ls HDD:/Games | grep -q '^-rh .*big.bin'"
+X attrib HDD:/Games/big.bin -r -h >/dev/null
+check attrib-clear bash -c "$(declare -f X); PY=$PY HERE=$HERE PORT=$PORT; X attrib HDD:/Games/big.bin | grep -q '^--  '"
+X ram 1024 >/dev/null;                check ram         bash -c "$(declare -f X); PY=$PY HERE=$HERE PORT=$PORT; X ram | grep -qx '1024 MB'"
+X screenshot --safe-area safe.png >/dev/null; check safe-area bash -c '! cmp -s safe.png shot.png 2>/dev/null; file safe.png | grep -q "64 x 48"'
 X screenshot >/dev/null;                check screenshot-xdg bash -c 'file "$0"/Pics/Screenshots/MockBox-*.png | grep -q "64 x 48"' "$W"
 X screenshot shot.png >/dev/null;     check screenshot  bash -c 'file shot.png | grep -q "PNG image data, 64 x 48"'
 
